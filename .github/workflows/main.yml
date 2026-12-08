@@ -18,11 +18,12 @@ jobs:
         ANDROID_DIR=$(find project -name "settings.gradle*" -printf "%h\n" | head -n 1)
         echo "ANDROID_DIR=$ANDROID_DIR" >> $GITHUB_ENV
 
-    - name: Fix Gradle config, AndroidX, SDK and Kotlin bug
+    - name: Fix Gradle config, MultiDex, AndroidX and Kotlin
       working-directory: ${{ env.ANDROID_DIR }}
       run: |
         echo "android.useAndroidX=true" >> gradle.properties
         echo "android.enableJetifier=true" >> gradle.properties
+        echo "org.gradle.jvmargs=-Xmx4096m" >> gradle.properties
         python3 -c '
         import glob, re
 
@@ -39,6 +40,9 @@ jobs:
             if "app/" in p:
                 fix = """
         android {
+            defaultConfig {
+                multiDexEnabled = true
+            }
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
                 targetCompatibility = JavaVersion.VERSION_17
@@ -47,6 +51,7 @@ jobs:
                 resources {
                     excludes += "/META-INF/{AL2.0,LGPL2.1}"
                     excludes += "META-INF/DEPENDENCIES"
+                    excludes += "META-INF/*"
                     pickFirsts += "**/*.so"
                 }
             }
@@ -72,9 +77,9 @@ jobs:
       run: |
         if [ -f "gradlew" ]; then
           chmod +x gradlew
-          ./gradlew assembleDebug > build.log 2>&1 || (grep -E "^e: " build.log | head -n 25; exit 1)
+          ./gradlew assembleDebug > build.log 2>&1 || (tail -n 60 build.log; exit 1)
         else
-          gradle assembleDebug > build.log 2>&1 || (grep -E "^e: " build.log | head -n 25; exit 1)
+          gradle assembleDebug > build.log 2>&1 || (tail -n 60 build.log; exit 1)
         fi
 
     - name: Upload APK
@@ -82,5 +87,4 @@ jobs:
       with:
         name: MathCore-Alpha-APK
         path: ${{ env.ANDROID_DIR }}/app/build/outputs/apk/debug/app-debug.apk
-
         
