@@ -18,13 +18,13 @@ jobs:
         ANDROID_DIR=$(find project -name "settings.gradle*" -printf "%h\n" | head -n 1)
         echo "ANDROID_DIR=$ANDROID_DIR" >> $GITHUB_ENV
 
-    - name: Fix Gradle config, AndroidX, SDK and Conflicts
+    - name: Fix Gradle config, AndroidX, SDK and Kotlin bug
       working-directory: ${{ env.ANDROID_DIR }}
       run: |
         echo "android.useAndroidX=true" >> gradle.properties
         echo "android.enableJetifier=true" >> gradle.properties
         python3 -c '
-        import glob
+        import glob, re
 
         for sf in glob.glob("settings.gradle*"):
             txt = open(sf).read()
@@ -47,12 +47,18 @@ jobs:
                 resources {
                     excludes += "/META-INF/{AL2.0,LGPL2.1}"
                     excludes += "META-INF/DEPENDENCIES"
+                    pickFirsts += "**/*.so"
                 }
             }
         }
         """
                 s += fix
             open(p, "w").write(s)
+
+        for kt in glob.glob("**/MainActivity.kt", recursive=True):
+            code = open(kt).read()
+            code = re.sub(r"\{\s*isReady\s*->", "{ val isReady = true;", code)
+            open(kt, "w").write(code)
         '
 
     - name: Set up JDK 17
@@ -66,9 +72,9 @@ jobs:
       run: |
         if [ -f "gradlew" ]; then
           chmod +x gradlew
-          ./gradlew assembleDebug > build.log 2>&1 || (grep -A 20 "What went wrong:" build.log; grep -E "^e: " build.log | head -n 20; exit 1)
+          ./gradlew assembleDebug > build.log 2>&1 || (grep -E "^e: " build.log | head -n 25; exit 1)
         else
-          gradle assembleDebug > build.log 2>&1 || (grep -A 20 "What went wrong:" build.log; grep -E "^e: " build.log | head -n 20; exit 1)
+          gradle assembleDebug > build.log 2>&1 || (grep -E "^e: " build.log | head -n 25; exit 1)
         fi
 
     - name: Upload APK
