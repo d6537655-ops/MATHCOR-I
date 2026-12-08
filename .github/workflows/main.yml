@@ -18,11 +18,16 @@ jobs:
         ANDROID_DIR=$(find project -name "settings.gradle*" -printf "%h\n" | head -n 1)
         echo "ANDROID_DIR=$ANDROID_DIR" >> $GITHUB_ENV
 
-    - name: Fix JVM target compatibility
+    - name: Fix Gradle config and JVM target
       working-directory: ${{ env.ANDROID_DIR }}
       run: |
         python3 -c '
-        import glob
+        import glob, os
+        for sf in glob.glob("settings.gradle*"):
+            txt = open(sf).read()
+            if "pluginManagement" not in txt:
+                header = "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n"
+                open(sf, "w").write(header + txt)
         for p in glob.glob("**/build.gradle*", recursive=True):
             s = open(p).read()
             s = s.replace("VERSION_1_8", "VERSION_17").replace("\"1.8\"", "\"17\"")
