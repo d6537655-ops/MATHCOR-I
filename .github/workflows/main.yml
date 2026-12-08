@@ -1,0 +1,55 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Unzip and locate Android project
+      run: |
+        ZIP_FILE=$(ls *.zip | head -n 1)
+        unzip -q "$ZIP_FILE" -d project
+        ANDROID_DIR=$(find project -name "settings.gradle*" -printf "%h\n" | head -n 1)
+        echo "ANDROID_DIR=$ANDROID_DIR" >> $GITHUB_ENV
+
+    - name: Fix JVM target compatibility
+      working-directory: ${{ env.ANDROID_DIR }}
+      run: |
+        python3 -c '
+        import glob
+        for p in glob.glob("**/build.gradle*", recursive=True):
+            s = open(p).read()
+            s = s.replace("VERSION_1_8", "VERSION_17").replace("\"1.8\"", "\"17\"")
+            if "app/" in p and "compileOptions" not in s:
+                s += "\nandroid {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n}\n"
+            open(p, "w").write(s)
+        '
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Build Debug APK
+      working-directory: ${{ env.ANDROID_DIR }}
+      run: |
+        if [ -f "gradlew" ]; then
+          chmod +x gradlew
+          ./gradlew assembleDebug
+        else
+          gradle assembleDebug
+        fi
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: MathCore-Alpha-APK
+        path: ${{ env.ANDROID_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+        
