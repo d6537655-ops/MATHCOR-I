@@ -18,9 +18,11 @@ jobs:
         ANDROID_DIR=$(find project -name "settings.gradle*" -printf "%h\n" | head -n 1)
         echo "ANDROID_DIR=$ANDROID_DIR" >> $GITHUB_ENV
 
-    - name: Fix Gradle config, SDK and Conflicts
+    - name: Fix Gradle config, AndroidX, SDK and Conflicts
       working-directory: ${{ env.ANDROID_DIR }}
       run: |
+        echo "android.useAndroidX=true" >> gradle.properties
+        echo "android.enableJetifier=true" >> gradle.properties
         python3 -c '
         import glob
 
@@ -64,9 +66,9 @@ jobs:
       run: |
         if [ -f "gradlew" ]; then
           chmod +x gradlew
-          ./gradlew assembleDebug > build.log 2>&1 || (grep -A 15 "What went wrong:" build.log; exit 1)
+          ./gradlew assembleDebug > build.log 2>&1 || (grep -A 20 "What went wrong:" build.log; grep -E "^e: " build.log | head -n 20; exit 1)
         else
-          gradle assembleDebug > build.log 2>&1 || (grep -A 15 "What went wrong:" build.log; exit 1)
+          gradle assembleDebug > build.log 2>&1 || (grep -A 20 "What went wrong:" build.log; grep -E "^e: " build.log | head -n 20; exit 1)
         fi
 
     - name: Upload APK
