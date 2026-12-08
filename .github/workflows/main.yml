@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Alpha APK
 
 on:
   workflow_dispatch:
@@ -18,21 +18,38 @@ jobs:
         ANDROID_DIR=$(find project -name "settings.gradle*" -printf "%h\n" | head -n 1)
         echo "ANDROID_DIR=$ANDROID_DIR" >> $GITHUB_ENV
 
-    - name: Fix Gradle config and JVM target
+    - name: Fix Gradle config, SDK and Conflicts
       working-directory: ${{ env.ANDROID_DIR }}
       run: |
         python3 -c '
-        import glob, os
+        import glob
+
         for sf in glob.glob("settings.gradle*"):
             txt = open(sf).read()
             if "pluginManagement" not in txt:
                 header = "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n"
                 open(sf, "w").write(header + txt)
+
         for p in glob.glob("**/build.gradle*", recursive=True):
             s = open(p).read()
             s = s.replace("VERSION_1_8", "VERSION_17").replace("\"1.8\"", "\"17\"")
-            if "app/" in p and "compileOptions" not in s:
-                s += "\nandroid {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n}\n"
+            s = s.replace("compileSdk = 34", "compileSdk = 35").replace("compileSdk 34", "compileSdk 35")
+            if "app/" in p:
+                fix = """
+        android {
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+            packaging {
+                resources {
+                    excludes += "/META-INF/{AL2.0,LGPL2.1}"
+                    excludes += "META-INF/DEPENDENCIES"
+                }
+            }
+        }
+        """
+                s += fix
             open(p, "w").write(s)
         '
 
@@ -47,9 +64,9 @@ jobs:
       run: |
         if [ -f "gradlew" ]; then
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug > build.log 2>&1 || (grep -A 15 "What went wrong:" build.log; exit 1)
         else
-          gradle assembleDebug
+          gradle assembleDebug > build.log 2>&1 || (grep -A 15 "What went wrong:" build.log; exit 1)
         fi
 
     - name: Upload APK
@@ -57,5 +74,4 @@ jobs:
       with:
         name: MathCore-Alpha-APK
         path: ${{ env.ANDROID_DIR }}/app/build/outputs/apk/debug/app-debug.apk
-
         
